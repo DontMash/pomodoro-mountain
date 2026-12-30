@@ -20,6 +20,14 @@ export interface River {
   halfWidth: Float32Array
 }
 
+/** Where a river runs, seen from above. Its height depends on the ground. */
+export interface Course {
+  /** From the source to the mouth, `RIVER_SPACING` apart. */
+  line: Point[]
+  /** The earlier river it runs into, and the point of that one. */
+  into?: { river: number; point: number }
+}
+
 export interface Rivers {
   list: River[]
   /** Distance to the nearest river bank per vertex, negative inside. */
@@ -44,24 +52,19 @@ const BANK = 0.5
 const EDGE = 0.15
 
 /** Carves rivers into the terrain, in place. */
-export function carveRivers(
-  seed: string,
-  heights: Float32Array,
-  start: Spot,
-  highest: GridPoint,
-): Rivers {
+export function carveRivers(heights: Float32Array, courses: Course[]): Rivers {
   const list: River[] = []
+  for (const course of courses) list.push(fillRiver(heights, course, list))
   const rivers: Rivers = {
     list,
     gap: new Float32Array(GRID * GRID).fill(GAP_REACH),
     nearest: new Int8Array(GRID * GRID).fill(-1),
     nearestPoint: new Uint16Array(GRID * GRID),
   }
-  for (const river of layRivers(createRng(seed, 'rivers'), heights, start, highest)) {
-    list.push(river)
+  list.forEach((river, index) => {
     carve(heights, river, rivers.gap)
-    measure(rivers, list.length - 1)
-  }
+    measure(rivers, index)
+  })
   return rivers
 }
 
@@ -86,7 +89,13 @@ function mainland(heights: Float32Array, start: Spot) {
 }
 
 /** Rivers rise on the slopes and follow the valleys down to open water. */
-function layRivers(rng: Rng, heights: Float32Array, start: Spot, highest: GridPoint) {
+export function layRivers(
+  seed: string,
+  heights: Float32Array,
+  start: Spot,
+  highest: GridPoint,
+): Course[] {
+  const rng = createRng(seed, 'rivers')
   const ground = atNodes(heights)
   const noise = createNoise2D(rng.next)
   const wander = Float32Array.from(ground, (_, id) => {
@@ -111,7 +120,7 @@ function layRivers(rng: Rng, heights: Float32Array, start: Spot, highest: GridPo
   const reachable = mainland(heights, start)
   /** The river that runs through a node. */
   const taken = new Map<number, number>()
-  const rivers: River[] = []
+  const rivers: Course[] = []
   const springs: Spot[] = []
   const wanted = rng.next() < 0.65 ? 1 : 2
   for (let attempt = 0; attempt < ATTEMPTS && rivers.length < wanted; attempt++) {
@@ -140,9 +149,9 @@ function layRivers(rng: Rng, heights: Float32Array, start: Spot, highest: GridPo
       if (!reachable(spring) || bearing(spring).out > 0.6 || sideways) continue
     }
     const joined = taken.get(course[course.length - 1])
-    const river = shapeRiver(rng, heights, spots, joined === undefined ? undefined : rivers[joined])
+    const river = layCourse(rng, spots, rivers, joined)
     if (!river) continue
-    const length = (river.points.length / 3) * RIVER_SPACING
+    const length = river.line.length * RIVER_SPACING
     // Below that there is no room for a bridge between source and mouth.
     if (length < HEADWATERS * RIVER_SPACING + 7) continue
     for (const id of course) taken.set(id, rivers.length)
@@ -167,23 +176,27 @@ function meander(line: Point[], rng: Rng) {
   return smooth(space(swung, RIVER_SPACING), 8)
 }
 
-function shapeRiver(
+function layCourse(
   rng: Rng,
-  heights: Float32Array,
   spots: Spot[],
-  into?: River,
-): River | null {
+  rivers: Course[],
+  joined: number | undefined,
+): Course | null {
   if (spots.length < 6) return null
-  let line: Point[] = spots.map(({ x, z }) => [x, z])
-  let level = WATER_LEVEL
-  if (into) {
+  const line: Point[] = spots.map(({ x, z }) => [x, z])
+  let into: Course['into']
+  if (joined !== undefined) {
     // End in the middle of the other river.
-    const [x, z] = line[line.length - 1]
-    const i = closestPoint(into, x, z)
-    line[line.length - 1] = [into.points[i * 3], into.points[i * 3 + 2]]
-    level = into.points[i * 3 + 1]
+    const point = closestPoint(rivers[joined], spots[spots.length - 1])
+    line[line.length - 1] = rivers[joined].line[point]
+    into = { river: joined, point }
   }
-  line = meander(smooth(space(line, RIVER_SPACING), 70), rng)
+  return { line: meander(smooth(space(line, RIVER_SPACING), 70), rng), into }
+}
+
+/** Gives a river its width, and a surface that suits the ground it runs through. */
+function fillRiver(heights: Float32Array, { line, into }: Course, rivers: River[]): River {
+  const level = into ? rivers[into.river].points[into.point * 3 + 1] : WATER_LEVEL
 
   // Water only ever runs downhill, so where the ground rises it cuts in.
   let surface = line.map(([x, z]) => [sampleHeight(heights, x, z) - 0.2])
@@ -213,16 +226,16 @@ function shapeRiver(
   return { points, halfWidth }
 }
 
-function closestPoint({ points }: River, x: number, z: number) {
+function closestPoint({ line }: Course, { x, z }: Spot) {
   let best = 0
   let closest = Infinity
-  for (let i = 0; i < points.length; i += 3) {
-    const d = (points[i] - x) ** 2 + (points[i + 2] - z) ** 2
+  line.forEach(([px, pz], i) => {
+    const d = (px - x) ** 2 + (pz - z) ** 2
     if (d < closest) {
       closest = d
-      best = i / 3
+      best = i
     }
-  }
+  })
   return best
 }
 
@@ -238,9 +251,9 @@ const pointOf = (points: Float32Array, i: number): Spot => ({
   z: points[i * 3 + 2],
 })
 
-function distanceTo(river: River, { x, z }: Spot) {
-  const i = closestPoint(river, x, z)
-  return Math.hypot(river.points[i * 3] - x, river.points[i * 3 + 2] - z)
+function distanceTo(course: Course, spot: Spot) {
+  const [x, z] = course.line[closestPoint(course, spot)]
+  return Math.hypot(x - spot.x, z - spot.z)
 }
 
 /** Calls `visit` for every vertex near a river, with its closest point. */

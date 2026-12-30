@@ -138,6 +138,13 @@ export function clearance({ points }: Track) {
   return Math.sqrt(nearest)
 }
 
+/** Whether the way steps into a river, or onto its bank, without a bridge. */
+export const fords = ({ points, bridges }: Track, { gap }: Rivers) =>
+  points.some(
+    ([x, z], i) =>
+      sampleHeight(gap, x, z) < -0.1 && !bridges.some(({ from, to }) => i >= from && i <= to),
+  )
+
 /** Cheapest walk through all waypoints on the search grid. */
 function findWay(heights: Float32Array, rivers: Rivers, waypoints: Waypoint[]) {
   const ground = atNodes(heights)

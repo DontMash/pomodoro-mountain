@@ -1,7 +1,19 @@
-import { BIOMES, type Biome, type BiomeId } from './biomes'
-import { createCameraRail, createOverviewAzimuth, type CameraRail } from './camera-rail'
+import { BIOMES, LAYOUT_BIOME, type Biome, type BiomeId } from './biomes'
+import {
+  clearPitches,
+  createCameraRail,
+  createOverviewAzimuth,
+  type CameraRail,
+} from './camera-rail'
 import { shoreDistance } from './grid-filters'
-import { createHeightfield, findExtremes, type GridPoint, type Landform } from './heightfield'
+import {
+  createHeightfield,
+  findExtremes,
+  reshape,
+  sampleHeight,
+  type GridPoint,
+  type Landform,
+} from './heightfield'
 import { planJourney, type Waypoint } from './itinerary'
 import { lerp } from './math'
 import { namePlaces } from './names'
@@ -12,14 +24,16 @@ import {
   createRouteField,
   createTrack,
   cutBench,
+  fords,
   liftRoute,
   type Route,
   type RouteField,
   type Track,
 } from './route'
-import { carveRivers, type Rivers } from './rivers'
+import { carveRivers, layRivers, type Course, type Rivers } from './rivers'
 import { chooseStart, findHills, type Hill, type Start } from './start'
-import { findSites, levelSites, placeStops, type Stop } from './stops'
+import { findSites, fitSites, levelSites, placeStops, type Site, type Stop } from './stops'
+import { endOnSummit } from './summit'
 
 export interface World {
   seed: string
@@ -49,61 +63,93 @@ export interface World {
 /** Room the way needs beside its own earlier stretches. */
 const CLEARANCE = 1.8
 
-/** The landscape as nature left it. It does not depend on the rounds. */
-interface Wilderness {
-  seed: string
-  biome: Biome
-  landform: Landform
+/** The landscape as nature left it, in the form of one biome. */
+interface Ground {
   heights: Float32Array
   shore: Float32Array
   rivers: Rivers
+}
+
+/** What the seed alone decides, so that all biomes share it. */
+interface Wilderness {
+  landform: Landform
+  /** The ground everything is laid out on, before the rivers. */
+  relief: Float32Array
+  courses: Course[]
+  /** The same ground with the rivers. */
+  ground: Ground
   highest: GridPoint
   hills: Hill[]
   start: Start
 }
 
-function createWilderness(seed: string, biome: Biome): Wilderness {
-  const { heights, layout, lowest, highest } = createHeightfield(seed, biome)
-  const hills = findHills(heights, highest)
-  const start = chooseStart(seed, heights, hills, lowest, highest)
-  const rivers = carveRivers(seed, heights, start, highest)
-  return {
-    seed,
-    biome,
-    landform: layout.landform,
-    heights,
-    shore: shoreDistance(heights),
-    rivers,
-    highest: findExtremes(heights).highest,
-    hills,
-    start,
+/** The way to the summit from above. It depends on the seed and the rounds. */
+interface Journey {
+  waypoints: Waypoint[]
+  track: Track
+  sites: Site[]
+  /** Directions of the camera along the route. */
+  azimuths: Float32Array
+  overviewAzimuth: number
+}
+
+/** Keeps the latest result, for when a change does not affect this part. */
+function remember<Args extends unknown[], Result>(create: (...args: Args) => Result) {
+  let latest: { args: Args; result: Result } | null = null
+  return (...args: Args) => {
+    if (!latest || latest.args.some((arg, i) => arg !== args[i])) {
+      latest = { args, result: create(...args) }
+    }
+    return latest.result
   }
 }
 
-/** Draws the best plan whose way does not run into itself. */
+function createGround(relief: Float32Array, courses: Course[]): Ground {
+  const heights = relief.slice()
+  const rivers = carveRivers(heights, courses)
+  return { heights, shore: shoreDistance(heights), rivers }
+}
+
+const wildernessOf = remember((seed: string): Wilderness => {
+  const field = createHeightfield(seed, BIOMES[LAYOUT_BIOME].shape)
+  const { heights: relief, layout, lowest, highest } = field
+  const hills = findHills(relief, highest)
+  const start = chooseStart(seed, relief, hills, lowest, highest)
+  const courses = layRivers(seed, relief, start, highest)
+  const ground = createGround(relief, courses)
+  return {
+    landform: layout.landform,
+    relief,
+    courses,
+    ground,
+    highest: findExtremes(ground.heights).highest,
+    hills,
+    start,
+  }
+})
+
+const groundOf = remember((seed: string, biome: BiomeId): Ground => {
+  const { relief, courses, ground } = wildernessOf(seed)
+  if (biome === LAYOUT_BIOME) return ground
+  const formed = createHeightfield(seed, BIOMES[biome].shape)
+  return createGround(reshape(relief, formed.heights), courses)
+})
+
+/** Draws the best plan whose way runs neither into itself nor into a river. */
 function pickJourney(heights: Float32Array, rivers: Rivers, plans: Waypoint[][]) {
   let best: { waypoints: Waypoint[]; track: Track; room: number } | null = null
   for (const waypoints of plans) {
     const track = createTrack(heights, rivers, waypoints)
-    const room = clearance(track)
+    const room = fords(track, rivers) ? 0 : clearance(track)
     if (!best || room > best.room) best = { waypoints, track, room }
     if (room > CLEARANCE) break
   }
   return best!
 }
 
-/** Changing only the rounds is common, and need not start from scratch. */
-let latest: Wilderness | null = null
-
-/** Generates a complete landscape. The same arguments give the same world. */
-export function createWorld(seed: string, biomeId: BiomeId, rounds: number): World {
-  const biome = BIOMES[biomeId]
-  if (latest?.seed !== seed || latest.biome !== biome) latest = createWilderness(seed, biome)
-  const { landform, highest, hills, start, shore } = latest
-  const heights = latest.heights.slice()
-  // The arrays may be handed to another thread, so each world gets its own.
-  const rivers = structuredClone(latest.rivers)
-
+const journeyOf = remember((seed: string, rounds: number): Journey => {
+  const { ground, highest, hills, start } = wildernessOf(seed)
+  const { heights, shore, rivers } = ground
   const plans = planJourney(seed, heights, shore, rivers, hills, start, highest, rounds)
   const { waypoints, track } = pickJourney(heights, rivers, plans)
 
@@ -120,33 +166,65 @@ export function createWorld(seed: string, biomeId: BiomeId, rounds: number): Wor
     track,
     waypoints,
   )
+  const built = buildRoute(ground, waypoints, track, sites)
+  return {
+    waypoints,
+    track,
+    sites,
+    azimuths: createCameraRail(built.heights, built.route, highest).azimuths,
+    overviewAzimuth: createOverviewAzimuth(built.heights, built.route, highest),
+  }
+})
+
+/** Lays the route and its stops over the ground, which adapts to them. */
+function buildRoute(ground: Ground, waypoints: Waypoint[], way: Track, places: Site[]) {
+  const { rivers } = ground
+  const heights = ground.heights.slice()
+  const track = endOnSummit(heights, way)
+  const sites = fitSites(heights, places)
   const levels = new Map(sites.map(({ waypoint, level }) => [waypoint, level]))
   const route = createRoute(heights, rivers, track, waypoints, levels)
   const routeField = createRouteField(route)
   cutBench(heights, rivers, route, routeField)
   levelSites(heights, rivers, routeField, sites)
   liftRoute(heights, route)
+  return { heights, route, routeField, sites }
+}
+
+/** Generates a complete landscape. The same arguments give the same world. */
+export function createWorld(seed: string, biomeId: BiomeId, rounds: number): World {
+  const biome = BIOMES[biomeId]
+  const { landform, start } = wildernessOf(seed)
+  const { waypoints, track, azimuths, overviewAzimuth, ...journey } = journeyOf(seed, rounds)
+  const ground = groundOf(seed, biomeId)
+  const built = buildRoute(ground, waypoints, track, journey.sites)
+  const { heights, route, routeField, sites } = built
 
   const [minMetres, maxMetres] = biome.shape.summitMetres
   const names = namePlaces(seed, landform)
   const metres = lerp(minMetres, maxMetres, createRng(seed, 'elevation').next())
+  const onHill = start.kind === 'hill'
   return {
     seed,
     biome,
     rounds,
     landform,
     heights,
-    shore: shore.slice(),
+    // The arrays may be handed to another thread, so each world gets its own.
+    shore: ground.shore.slice(),
+    rivers: structuredClone(ground.rivers),
     ...findExtremes(heights),
-    rivers,
     route,
     routeField,
     stops: placeStops(seed, biome.scene.stops.kinds, sites, route.rounds),
-    cameraRail: createCameraRail(heights, route, highest),
-    overviewAzimuth: createOverviewAzimuth(heights, route, highest),
+    cameraRail: {
+      azimuths: azimuths.slice(),
+      pitches: clearPitches(heights, route, azimuths),
+    },
+    overviewAzimuth,
     peak: names.peak,
-    origin: start.kind === 'hill' ? names.hill : names.water,
-    start,
+    origin: onHill ? names.hill : names.water,
+    start: onHill ? { ...start, y: sampleHeight(ground.heights, start.x, start.z) } : start,
     summitMetres: Math.round(metres),
   }
 }

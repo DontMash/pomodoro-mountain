@@ -30,6 +30,10 @@ pnpm build    # static site in dist/, works from any path
 - **Terrain.** The seed decides the layout (lakes, coast, island or
   archipelago), and the biome changes its form and colours. Every world has one
   clear summit and a body of water. `world-checks.ts` tests this per biome.
+- **Biomes.** Changing the biome leads to the same place in another form.
+  `world.ts` lays out the shore, rivers, route, stops and camera on the ground of
+  one biome (`LAYOUT_BIOME`) and fits them to the ground of all others. Where a
+  crater replaces the peak, `summit.ts` ends the route on its rim.
 - **Links.** The address bar always holds the complete setup, for example
   `?seed=quiet-ridge-482&biome=alpine&focus=25&short=5&long=15&rounds=4&auto=0`.
   Changing the generator changes what existing links show.
@@ -38,7 +42,7 @@ pnpm build    # static site in dist/, works from any path
 - **Start.** `start.ts` begins on another hill if one can be reached over land
   and the seed says so, otherwise at the shore of the lowest water.
 - **Rivers.** `rivers.ts` carves one or two into the finished heights. Like the
-  start, they depend only on the seed and the biome.
+  start, their courses depend only on the seed.
 - **Journey.** `itinerary.ts` chooses the places to visit, preferring level
   ground, other hills, some way down, and a leg across a river. `route.ts` finds
   the way between them, with straight bridges that keep away from the source.

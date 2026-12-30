@@ -44,22 +44,25 @@ export const STOP_LABELS = {
 
 export type StopKind = keyof typeof STOP_LABELS
 
+/** How a biome forms its ground. */
+export interface Shape {
+  /** 0 = smooth domes, 1 = sharply ridged. */
+  ridges: number
+  /** Strength of horizontal rock shelves, 0 to 1. */
+  terraces: number
+  /** Radius of a summit crater relative to the mountain, 0 for none. */
+  crater: number
+  /** Displayed elevation range of the summit in metres. */
+  summitMetres: readonly [number, number]
+}
+
 export interface Biome {
   id: BiomeId
   label: string
   /** Which shadcn colour scheme the interface uses on top of this terrain. */
   scheme: 'light' | 'dark'
   /** Changes to the landscape's form. The seed alone decides the layout. */
-  shape: {
-    /** 0 = smooth domes, 1 = sharply ridged. */
-    ridges: number
-    /** Strength of horizontal rock shelves, 0 to 1. */
-    terraces: number
-    /** Radius of a summit crater relative to the mountain, 0 for none. */
-    crater: number
-    /** Displayed elevation range of the summit in metres. */
-    summitMetres: readonly [number, number]
-  }
+  shape: Shape
   scene: {
     skyTop: string
     skyBottom: string
@@ -93,6 +96,13 @@ export interface Biome {
     primaryForeground: string
   }
 }
+
+/**
+ * The shore, the rivers, the route and the camera are laid out on the ground of
+ * this biome, and every other biome takes them over. Were each to use its own
+ * ground, choosing another biome would lead to another place.
+ */
+export const LAYOUT_BIOME: BiomeId = 'alpine'
 
 export const BIOMES: Record<BiomeId, Biome> = {
   alpine: {

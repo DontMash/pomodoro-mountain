@@ -1,5 +1,5 @@
 import { createNoise2D } from 'simplex-noise'
-import type { Biome } from './biomes'
+import type { Shape } from './biomes'
 import { clamp, lerp, smoothstep } from './math'
 import { createRng, type Rng } from './rng'
 
@@ -19,6 +19,8 @@ export type Landform = 'lakes' | 'coast' | 'island' | 'archipelago'
 
 const OCEAN_FLOOR = -3.6
 const BASIN_DEPTH = -6
+/** Height above the water from which on a biome fully forms the ground. */
+const SHORE_RISE = 2.5
 
 interface Feature {
   /** Centre and radius relative to half the world size. */
@@ -208,14 +210,14 @@ function createLandMask({ landform, mountains, lakes }: Layout): LandMask {
   }
 }
 
-export function createHeightfield(seed: string, biome: Biome): Heightfield {
+export function createHeightfield(seed: string, shape: Shape): Heightfield {
   const layout = createLayout(seed)
   const noiseRng = createRng(seed, 'noise')
   const warpNoise = createNoise2D(noiseRng.next)
   const ridgeNoise = createNoise2D(noiseRng.next)
   const hillNoise = createNoise2D(noiseRng.next)
   const landMask = createLandMask(layout)
-  const { ridges, terraces, crater } = biome.shape
+  const { ridges, terraces, crater } = shape
   const [main, ...others] = layout.mountains
 
   /** Ridged multifractal: 1 along crests, falling towards 0 in gullies. */
@@ -330,6 +332,19 @@ export function createHeightfield(seed: string, biome: Biome): Heightfield {
   }
 
   return { heights, layout, ...findExtremes(heights) }
+}
+
+/**
+ * Gives ground the form of another heightfield of the same seed. The shore and
+ * everything below the water stay exactly as they are.
+ */
+export function reshape(ground: Float32Array, formed: Float32Array) {
+  return ground.map((h, i) => {
+    if (h <= WATER_LEVEL) return h
+    const shaped = lerp(h, formed[i], smoothstep(0, SHORE_RISE, h))
+    // Whatever the other form is like, land remains land.
+    return Math.max(shaped, Math.min(h, 0.3))
+  })
 }
 
 /** Remaps height into steps with walkable treads and steep risers. */
