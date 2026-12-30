@@ -50,7 +50,7 @@ pnpm build    # static site in dist/, works from any path
   draws a new route on the same terrain. The marker is on it at once, and the
   camera catches up.
 - **Distance.** `pace.ts` turns the focus time into the distance between stops,
-  about one world unit per minute. It aims for 60 to 200 units in total, since
+  about two world units per minute. It aims for 60 to 300 units in total, since
   few landscapes have room for more. Where a length does not fit, the planner
   tries shorter routes, then longer ones.
 - **Stops.** `stops.ts` places one landmark at the end of every round but the

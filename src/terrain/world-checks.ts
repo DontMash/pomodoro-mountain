@@ -153,7 +153,8 @@ function checkRoute(world: World, water: number[]) {
   if (world.start.kind === 'hill') {
     expect(start.y).toBeGreaterThan(highest.y * 0.2)
     expect(start.y).toBeLessThan(highest.y * 0.9)
-    expect(at(0.1).y).toBeLessThan(start.y)
+    // The first steps lead downhill, however long the route is.
+    expect(at(10 / route.length).y).toBeLessThan(start.y)
   } else {
     let toWater = Infinity
     for (const i of water) {

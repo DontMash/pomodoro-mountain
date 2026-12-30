@@ -14,7 +14,7 @@ import {
   type GridPoint,
   type Landform,
 } from './heightfield'
-import { planJourney, type Waypoint } from './itinerary'
+import { planJourneys, type Waypoint } from './itinerary'
 import { lerp } from './math'
 import { namePlaces } from './names'
 import { createRng } from './rng'
@@ -139,27 +139,30 @@ const groundOf = remember((seed: string, biome: BiomeId): Ground => {
 })
 
 /**
- * Draws all plans and picks the one whose rounds come closest to the wanted
- * distance. Ways that run into themselves or into a river are only for when there
- * is no other.
+ * Draws the plans and picks the one whose rounds come closest to the wanted
+ * distance. Looks at further groups of plans for as long as every way runs into
+ * itself or into a river.
  */
 function pickJourney(
   heights: Float32Array,
   rivers: Rivers,
-  plans: Waypoint[][],
+  groups: Iterable<Waypoint[][]>,
   distance: number,
 ) {
-  let best: { waypoints: Waypoint[]; track: Track; flaws: number } | null = null
-  for (const waypoints of plans) {
-    const track = createTrack(heights, rivers, waypoints)
-    const room = fords(track, rivers) ? 0 : clearance(track)
-    const lengths = roundLengths(track, waypoints)
-    const squares = lengths.reduce((sum, length) => sum + (length / distance - 1) ** 2, 0)
-    const flaws =
-      Math.sqrt(squares / lengths.length) +
-      (track.bridges.length === 0 ? BRIDGE_WORTH : 0) +
-      Math.max(0, CLEARANCE - room) * 10
-    if (!best || flaws < best.flaws) best = { waypoints, track, flaws }
+  let best: { waypoints: Waypoint[]; track: Track; room: number; flaws: number } | null = null
+  for (const plans of groups) {
+    for (const waypoints of plans) {
+      const track = createTrack(heights, rivers, waypoints)
+      const room = fords(track, rivers) ? 0 : clearance(track)
+      const lengths = roundLengths(track, waypoints)
+      const squares = lengths.reduce((sum, length) => sum + (length / distance - 1) ** 2, 0)
+      const flaws =
+        Math.sqrt(squares / lengths.length) +
+        (track.bridges.length === 0 ? BRIDGE_WORTH : 0) +
+        Math.max(0, CLEARANCE - room) * 10
+      if (!best || flaws < best.flaws) best = { waypoints, track, room, flaws }
+    }
+    if (best && best.room >= CLEARANCE) break
   }
   return best!
 }
@@ -167,7 +170,7 @@ function pickJourney(
 const journeyOf = remember((seed: string, rounds: number, distance: number): Journey => {
   const { ground, highest, hills, start } = wildernessOf(seed)
   const { heights, shore, rivers } = ground
-  const plans = planJourney(
+  const plans = planJourneys(
     seed,
     heights,
     shore,

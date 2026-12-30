@@ -58,9 +58,9 @@ const ALTERNATIVES = 14
  * the landscape. Prefers level places, other hills on the way, descents between
  * the climbs, and a leg that leads across a river. Every round should be about
  * `distance` long, or shorter where that does not fit into the landscape.
- * Returns the best plans first.
+ * Yields one group of similar plans after the other, the preferred ones first.
  */
-export function planJourney(
+export function* planJourneys(
   seed: string,
   heights: Float32Array,
   shore: Float32Array,
@@ -70,7 +70,7 @@ export function planJourney(
   highest: GridPoint,
   rounds: number,
   distance: number,
-): Waypoint[][] {
+): Generator<Waypoint[][]> {
   const direct = Math.hypot(highest.x - start.x, highest.z - start.z)
   const land = findLand(heights, rivers, start)
   const tops = findTops(hills, rivers, start)
@@ -104,10 +104,10 @@ export function planJourney(
     const usual = usualLegs(length)
     for (const perRound of [usual, usual - 1, usual + 1]) {
       const plans = perRound > 0 ? attempt(perRound, length) : []
-      if (plans.length > 0) return plans
+      if (plans.length > 0) yield plans
     }
   }
-  return [straight(heights, start, highest, rounds, usualLegs(distance))]
+  yield [straight(heights, start, highest, rounds, usualLegs(distance))]
 }
 
 const kindOf = (leg: number, legs: number, perRound: number): Waypoint['kind'] =>

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BIOME_IDS } from './biomes'
+import { sampleHeight } from './heightfield'
+import { ROUTE_SAMPLES } from './route'
 import { createWorld, type World } from './world'
 
 describe('createWorld', () => {
@@ -75,6 +77,17 @@ describe('createWorld', () => {
     expect(long.route.length).toBeGreaterThan(usual.route.length * 1.3)
     expect(long.start).toEqual(short.start)
     expect(long.rivers).toEqual(short.rivers)
+  })
+
+  // Every plan of the usual length steps into a river here.
+  it('looks further until a route stays out of the rivers', () => {
+    const { route, rivers } = createWorld('alpine-16', 'alpine', 4, 75)
+    const wet = Array.from({ length: ROUTE_SAMPLES }, (_, s) => s).filter((s) => {
+      const at = s / (ROUTE_SAMPLES - 1)
+      const onBridge = route.bridges.some(({ start, end }) => at > start - 0.006 && at < end + 0.006)
+      return !onBridge && sampleHeight(rivers.gap, route.points[s * 3], route.points[s * 3 + 2]) < -0.1
+    })
+    expect(wet).toEqual([])
   })
 
   // Legs of the usual length do not fit into this landscape.
