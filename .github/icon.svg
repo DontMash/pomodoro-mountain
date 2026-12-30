@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Pomodoro Mountain</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#bccdd0"/>
+      <stop offset="1" stop-color="#eef3f1"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="128" height="128" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="128" height="128" fill="url(#sky)"/>
+    <!-- Snow, with the rock and the meadows laid over it -->
+    <path d="M-8 108 L30 66 L40 56 L64 16 L86 52 L98 62 L136 108 Z" fill="#fbfdfc"/>
+    <path d="M64 16 L58 42 L68 60 L60 108 H136 L98 62 L86 52 Z" fill="#d3dddc"/>
+    <path d="M42 53 L49 46 L54 55 L60.8 47 L68 60 L60 108 H-8 L30 66 L40 56 Z" fill="#a3adab"/>
+    <path d="M60.8 47 L67 56 L73 46 L78 54 L83 47 L86 52 L98 62 L136 108 H60 L68 60 Z" fill="#7f8b89"/>
+    <path d="M17.3 80 L30 76 L42 82 L54 75 L64.7 80 L60 108 H-8 Z" fill="#a9bf9d"/>
+    <path d="M64.7 80 L78 74 L92 81 L106 75 L110.4 77 L136 108 H60 Z" fill="#86a086"/>
+    <!-- Lake -->
+    <path d="M0 105 C22 100 44 104 64 105 S108 101 128 105 V128 H0 Z" fill="#8fbfc2" stroke="#e4f1f0" stroke-width="2"/>
+    <path d="M0 115 C24 110 46 114 66 114 S108 111 128 115 V128 H0 Z" fill="#4a8894"/>
+    <!-- Trail and marker -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M34 98 C58 100 92 97 90 85 C88 74 44 80 46 67 C47 58 62 60 63 46" stroke="#fff" stroke-width="12"/>
+      <path d="M34 98 C58 100 92 97 90 85 C88 74 44 80 46 67 C47 58 62 60 63 46" stroke="#e0301b" stroke-width="7"/>
+    </g>
+    <circle cx="63" cy="45" r="9" fill="#e0301b" stroke="#fff" stroke-width="3"/>
+  </g>
+</svg>
