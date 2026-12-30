@@ -50,10 +50,13 @@ const center = new THREE.Vector3()
 const right = new THREE.Vector3()
 const up = new THREE.Vector3()
 
+const sameTerrain = (a: World, b: World) => a.seed === b.seed && a.biome.id === b.biome.id
+
 /**
  * Drives everything that moves. The camera looks at the current position on
  * the route, or at the whole route in the overview. The cursor only shifts
- * where it looks from, unless that is turned off.
+ * where it looks from, unless that is turned off. When the setup changes the
+ * route, the marker is on the new one at once, and the camera catches up.
  */
 export function Rig({ world, shared }: Props) {
   const advance = useThree((state) => state.advance)
@@ -64,7 +67,12 @@ export function Rig({ world, shared }: Props) {
   const busyUntil = useRef(0)
   const rigRef = useRef({
     started: false,
+    /** The world in the latest frame. */
+    world,
     progress: 0,
+    /** What the camera looks at, and how far that is from where it should look. */
+    target: new THREE.Vector3(),
+    lag: new THREE.Vector3(),
     azimuth: 0,
     pitch: 0,
     distance: 0,
@@ -142,6 +150,8 @@ export function Rig({ world, shared }: Props) {
     const delta = Math.min(frameTime, 0.1)
     const first = !rig.started
     rig.started = true
+    const rerouted = rig.world !== world && sameTerrain(rig.world, world)
+    rig.world = world
 
     let moving = false
     /** Moves a value towards its goal, and notes whether it is still on its way. */
@@ -157,7 +167,7 @@ export function Rig({ world, shared }: Props) {
     const follow = useLibrary.getState().followPointer && !still
     const leaving = useLandscape.getState().pending !== null
 
-    rig.progress = ease(rig.progress, position, 2.6, 1e-5)
+    rig.progress = rerouted ? position : ease(rig.progress, position, 2.6, 1e-5)
     rig.rest = ease(rig.rest, timer.phase === 'shortBreak' ? 1 : 0, 2.4, 1e-3)
     rig.overview = ease(rig.overview, overview ? 1 : 0, 3.4, 1e-3)
     rig.panX = ease(rig.panX, follow ? cursor.current.x : 0, 3, 1e-3)
@@ -219,6 +229,16 @@ export function Rig({ world, shared }: Props) {
     // The marker floats just above the line.
     head.set(target.x, target.y * rise + 0.3 * zoomScale(distance), target.z)
     target.copy(head).lerp(center.copy(whole.center), o)
+    if (rerouted && !still) {
+      rig.lag.copy(rig.target).sub(target)
+      moving = true
+    } else {
+      rig.lag.x = ease(rig.lag.x, 0, 2.6, 0.01)
+      rig.lag.y = ease(rig.lag.y, 0, 2.6, 0.01)
+      rig.lag.z = ease(rig.lag.z, 0, 2.6, 0.01)
+    }
+    target.add(rig.lag)
+    rig.target.copy(target)
 
     const flat = Math.cos(pitch) * distance
     camera.position.set(

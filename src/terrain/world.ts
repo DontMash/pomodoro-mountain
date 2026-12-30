@@ -26,6 +26,7 @@ import {
   cutBench,
   fords,
   liftRoute,
+  roundLengths,
   type Route,
   type RouteField,
   type Track,
@@ -62,6 +63,8 @@ export interface World {
 
 /** Room the way needs beside its own earlier stretches. */
 const CLEARANCE = 1.8
+/** How far off the rounds may be, as a share of their length, to gain a bridge. */
+const BRIDGE_WORTH = 0.25
 
 /** The landscape as nature left it, in the form of one biome. */
 interface Ground {
@@ -83,7 +86,7 @@ interface Wilderness {
   start: Start
 }
 
-/** The way to the summit from above. It depends on the seed and the rounds. */
+/** The way to the summit from above. It depends on the seed and the timer. */
 interface Journey {
   waypoints: Waypoint[]
   track: Track
@@ -135,23 +138,47 @@ const groundOf = remember((seed: string, biome: BiomeId): Ground => {
   return createGround(reshape(relief, formed.heights), courses)
 })
 
-/** Draws the best plan whose way runs neither into itself nor into a river. */
-function pickJourney(heights: Float32Array, rivers: Rivers, plans: Waypoint[][]) {
-  let best: { waypoints: Waypoint[]; track: Track; room: number } | null = null
+/**
+ * Draws all plans and picks the one whose rounds come closest to the wanted
+ * distance. Ways that run into themselves or into a river are only for when there
+ * is no other.
+ */
+function pickJourney(
+  heights: Float32Array,
+  rivers: Rivers,
+  plans: Waypoint[][],
+  distance: number,
+) {
+  let best: { waypoints: Waypoint[]; track: Track; flaws: number } | null = null
   for (const waypoints of plans) {
     const track = createTrack(heights, rivers, waypoints)
     const room = fords(track, rivers) ? 0 : clearance(track)
-    if (!best || room > best.room) best = { waypoints, track, room }
-    if (room > CLEARANCE) break
+    const lengths = roundLengths(track, waypoints)
+    const squares = lengths.reduce((sum, length) => sum + (length / distance - 1) ** 2, 0)
+    const flaws =
+      Math.sqrt(squares / lengths.length) +
+      (track.bridges.length === 0 ? BRIDGE_WORTH : 0) +
+      Math.max(0, CLEARANCE - room) * 10
+    if (!best || flaws < best.flaws) best = { waypoints, track, flaws }
   }
   return best!
 }
 
-const journeyOf = remember((seed: string, rounds: number): Journey => {
+const journeyOf = remember((seed: string, rounds: number, distance: number): Journey => {
   const { ground, highest, hills, start } = wildernessOf(seed)
   const { heights, shore, rivers } = ground
-  const plans = planJourney(seed, heights, shore, rivers, hills, start, highest, rounds)
-  const { waypoints, track } = pickJourney(heights, rivers, plans)
+  const plans = planJourney(
+    seed,
+    heights,
+    shore,
+    rivers,
+    hills,
+    start,
+    highest,
+    rounds,
+    distance,
+  )
+  const { waypoints, track } = pickJourney(heights, rivers, plans, distance)
 
   // A first draft of the route tells where the camera will be at each stop.
   const draft = createRoute(heights, rivers, track, waypoints, new Map())
@@ -191,13 +218,22 @@ function buildRoute(ground: Ground, waypoints: Waypoint[], way: Track, places: S
   return { heights, route, routeField, sites }
 }
 
-/** Generates a complete landscape. The same arguments give the same world. */
-export function createWorld(seed: string, biomeId: BiomeId, rounds: number): World {
+/**
+ * Generates a complete landscape, with a route that covers about `distance` in
+ * every round. The same arguments give the same world.
+ */
+export function createWorld(
+  seed: string,
+  biomeId: BiomeId,
+  rounds: number,
+  distance: number,
+): World {
   const biome = BIOMES[biomeId]
   const { landform, start } = wildernessOf(seed)
-  const { waypoints, track, azimuths, overviewAzimuth, ...journey } = journeyOf(seed, rounds)
+  const planned = journeyOf(seed, rounds, distance)
+  const { waypoints, track, azimuths, overviewAzimuth } = planned
   const ground = groundOf(seed, biomeId)
-  const built = buildRoute(ground, waypoints, track, journey.sites)
+  const built = buildRoute(ground, waypoints, track, planned.sites)
   const { heights, route, routeField, sites } = built
 
   const [minMetres, maxMetres] = biome.shape.summitMetres

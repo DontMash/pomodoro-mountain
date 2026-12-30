@@ -36,21 +36,29 @@ interface Crossing extends Spot {
   river: number
 }
 
-/** Even a journey of one round leads through this many legs. */
-const MIN_LEGS = 6
+/** Distance walked per distance as the crow flies, since no way is straight. */
+const DETOUR = 1.38
+/** Length of a leg that leaves room for turns, as the crow flies. */
+const LEG = 9
+/** The legs together have to be this long, relative to the direct way. */
+const SLACK = 1.08
+/** How much of the wanted distance to try next when it does not fit. */
+const SHORTEN = 0.85
 /** Partial plans to keep per combination of features seen so far. */
 const BEAM = 24
 /** Height that has to be lost on a leg for it to count as going downhill. */
 const DESCENT = 2.2
 /** Lengths of the legs to try, relative to the usual one. */
-const LENGTHS = [1, 0.88, 0.77, 1.13, 1.28, 0.7, 0.6, 0.5, 0.42, 0.35, 0.28]
-/** Journeys to return, for when the ways between the places get tangled. */
-const ALTERNATIVES = 5
+const LENGTHS = [1, 0.88, 0.77, 1.13, 1.28]
+/** Journeys to return. How long and how tangled they are shows once they are drawn. */
+const ALTERNATIVES = 14
 
 /**
  * Plans the journey: where the breaks take place, and how it winds through
  * the landscape. Prefers level places, other hills on the way, descents between
- * the climbs, and a leg that leads across a river. Returns the best plans first.
+ * the climbs, and a leg that leads across a river. Every round should be about
+ * `distance` long, or shorter where that does not fit into the landscape.
+ * Returns the best plans first.
  */
 export function planJourney(
   seed: string,
@@ -61,39 +69,59 @@ export function planJourney(
   start: Start,
   highest: GridPoint,
   rounds: number,
+  distance: number,
 ): Waypoint[][] {
-  const perRound = Math.max(1, Math.ceil(MIN_LEGS / rounds))
-  const legs = rounds * perRound
-  const rng = createRng(seed, `journey ${legs}`)
-  const sites = [
-    ...findSites(rng, heights, shore, rivers, start, highest),
-    ...findTops(hills, rivers, start),
-  ]
   const direct = Math.hypot(highest.x - start.x, highest.z - start.z)
+  const land = findLand(heights, rivers, start)
+  const tops = findTops(hills, rivers, start)
+  const usualLegs = (length: number) => Math.max(1, Math.round(length / DETOUR / LEG))
 
-  // Every attempt has other wishes and another length for the legs. The later
-  // ones are for when nothing worked, or no way led across a river.
-  const plans: Plan[] = []
-  const usual = Math.max(9, (direct * 1.65) / legs)
-  const complete = () => plans.some(({ crossed }) => crossed.length > 0)
-  for (const [attempt, factor] of LENGTHS.entries()) {
-    if (attempt >= 3 && (attempt < 6 ? complete() : plans.length > 0)) break
-    plans.push(...search(rng, heights, rivers, sites, start, highest, legs, usual * factor))
-  }
-  plans.sort((a, b) => a.cost - b.cost)
-  const kindOf = (leg: number): Waypoint['kind'] =>
-    leg === legs ? 'summit' : leg % perRound === 0 ? 'stop' : 'passing'
-
-  if (plans.length === 0) return [straight(heights, start, highest, legs, kindOf)]
-  return plans.slice(0, ALTERNATIVES).map((plan) => {
-    const waypoints: Waypoint[] = []
-    for (let at: Plan | null = plan; at; at = at.before) {
-      const { x, z } = at.site
-      const kind = at.depth === 0 ? 'shore' : kindOf(at.depth)
-      waypoints.push({ x, z, kind, crossings: at.crossings.sort((a, b) => a.t - b.t) })
+  /** The best plans with this many legs in every round, if there are any. */
+  const attempt = (perRound: number, length: number) => {
+    const legs = rounds * perRound
+    const rng = createRng(seed, `journey ${legs}`)
+    const sites = [...findSites(rng, heights, shore, rivers, land, highest), ...tops]
+    const leg = Math.max(length / DETOUR / perRound, (direct * SLACK) / legs)
+    // Every search has other wishes and another length for the legs. The later
+    // ones are for when no way led across a river.
+    const plans: Plan[] = []
+    for (const [i, factor] of LENGTHS.entries()) {
+      if (i >= 3 && plans.some(({ crossed }) => crossed.length > 0)) break
+      plans.push(...search(rng, heights, rivers, sites, start, highest, legs, leg * factor))
     }
-    return waypoints.reverse()
-  })
+    plans.sort((a, b) => a.cost - b.cost)
+    return plans.slice(0, ALTERNATIVES).map((plan) => toWaypoints(plan, legs, perRound))
+  }
+
+  // Where the wanted distance does not fit, a shorter journey might, down to
+  // what it takes to reach the summit at all. Many stops may need a longer one.
+  const least = direct * SLACK * DETOUR
+  const lengths = [distance]
+  while (lengths.at(-1)! * rounds >= least) lengths.push(lengths.at(-1)! * SHORTEN)
+  for (let i = 1; i <= 4; i++) lengths.push(distance / SHORTEN ** i)
+  for (const length of lengths) {
+    // Another number of legs may fit where the usual one does not.
+    const usual = usualLegs(length)
+    for (const perRound of [usual, usual - 1, usual + 1]) {
+      const plans = perRound > 0 ? attempt(perRound, length) : []
+      if (plans.length > 0) return plans
+    }
+  }
+  return [straight(heights, start, highest, rounds, usualLegs(distance))]
+}
+
+const kindOf = (leg: number, legs: number, perRound: number): Waypoint['kind'] =>
+  leg === legs ? 'summit' : leg % perRound === 0 ? 'stop' : 'passing'
+
+/** The places of a finished plan in the order of the journey. */
+function toWaypoints(plan: Plan, legs: number, perRound: number) {
+  const waypoints: Waypoint[] = []
+  for (let at: Plan | null = plan; at; at = at.before) {
+    const { x, z } = at.site
+    const kind = at.depth === 0 ? 'shore' : kindOf(at.depth, legs, perRound)
+    waypoints.push({ x, z, kind, crossings: at.crossings.sort((a, b) => a.t - b.t) })
+  }
+  return waypoints.reverse()
 }
 
 /** Fallback for cramped terrain: evenly spaced places on the direct way. */
@@ -101,9 +129,10 @@ function straight(
   heights: Float32Array,
   start: Spot,
   highest: Spot,
-  legs: number,
-  kindOf: (leg: number) => Waypoint['kind'],
+  rounds: number,
+  perRound: number,
 ): Waypoint[] {
+  const legs = rounds * perRound
   const ground = atNodes(heights)
   const goal = toNode(highest)
   const step = (_: number, to: number, run: number) => run * (ground[to] > 0 ? 1 : 30)
@@ -112,8 +141,18 @@ function straight(
     const spot = toSpot(nodes[Math.round((leg / legs) * (nodes.length - 1))])
     if (leg === 0) return { ...start, kind: 'shore', crossings: [] }
     if (leg === legs) return { x: highest.x, z: highest.z, kind: 'summit', crossings: [] }
-    return { ...spot, kind: kindOf(leg), crossings: [] }
+    return { ...spot, kind: kindOf(leg, legs, perRound), crossings: [] }
   })
+}
+
+/** Finite wherever one can walk from the start. */
+function findLand(heights: Float32Array, { gap }: Rivers, start: Spot) {
+  const ground = atNodes(heights)
+  // Rivers reach below the water level near their mouth, but bridges cross them.
+  return explore([toNode(start)], (_, to, run) => {
+    const { x, z } = toSpot(to)
+    return ground[to] > 0 || gap[gridIndex(x, z)] < 0 ? run : Infinity
+  }).cost
 }
 
 /** Places with enough dry and even ground for a break. */
@@ -122,16 +161,9 @@ function findSites(
   heights: Float32Array,
   shore: Float32Array,
   { gap }: Rivers,
-  start: Spot,
+  land: Float64Array,
   highest: GridPoint,
 ) {
-  const ground = atNodes(heights)
-  // Rivers reach below the water level near their mouth, but bridges cross them.
-  const land = explore([toNode(start)], (_, to, run) => {
-    const { x, z } = toSpot(to)
-    return ground[to] > 0 || gap[gridIndex(x, z)] < 0 ? run : Infinity
-  }).cost
-
   const sites: Site[] = []
   const spacing = 2
   for (let gz = -HALF; gz < HALF; gz += spacing) {

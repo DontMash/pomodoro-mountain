@@ -4,10 +4,10 @@ import { createWorld, type World } from './world'
 
 describe('createWorld', () => {
   it('is reproducible, and different seeds differ', () => {
-    const a = createWorld('same', 'alpine', 4)
-    const c = createWorld('other', 'alpine', 4)
+    const a = createWorld('same', 'alpine', 4, 25)
+    const c = createWorld('other', 'alpine', 4, 25)
     // Generated from scratch again, after another world took the cached place.
-    const b = createWorld('same', 'alpine', 4)
+    const b = createWorld('same', 'alpine', 4, 25)
     expect(b.heights).toEqual(a.heights)
     expect(b.route).toEqual(a.route)
     expect(b.stops).toEqual(a.stops)
@@ -18,8 +18,8 @@ describe('createWorld', () => {
   // With this seed, each biome once began its route on another side of the mountain.
   describe.each(BIOME_IDS.filter((id) => id !== 'alpine'))('in %s instead of alpine', (biome) => {
     const seed = 'quiet-ridge-100'
-    const alpine = createWorld(seed, 'alpine', 4)
-    const other = createWorld(seed, biome, 4)
+    const alpine = createWorld(seed, 'alpine', 4, 25)
+    const other = createWorld(seed, biome, 4, 25)
     const xz = (points: Float32Array) =>
       Array.from({ length: points.length / 3 }, (_, i) => [points[i * 3], points[i * 3 + 2]])
 
@@ -56,14 +56,34 @@ describe('createWorld', () => {
   })
 
   it('only plans another route when the rounds change', () => {
-    const four = createWorld('same', 'alpine', 4)
-    const six = createWorld('same', 'alpine', 6)
+    const four = createWorld('same', 'alpine', 4, 25)
+    const six = createWorld('same', 'alpine', 6, 25)
     expect(six.rivers).toEqual(four.rivers)
     expect(six.start).toEqual(four.start)
     expect(six.highest.index).toBe(four.highest.index)
     expect(six.shore).toEqual(four.shore)
     expect(six.route.points).not.toEqual(four.route.points)
     // Cached parts must not carry over what an earlier route did to the ground.
-    expect(createWorld('same', 'alpine', 4).heights).toEqual(four.heights)
+    expect(createWorld('same', 'alpine', 4, 25).heights).toEqual(four.heights)
+  })
+
+  it('leads further on the same terrain when the rounds get longer', () => {
+    const [short, usual, long] = [15, 25, 50].map((distance) =>
+      createWorld('same', 'alpine', 4, distance),
+    )
+    expect(usual.route.length).toBeGreaterThan(short.route.length * 1.1)
+    expect(long.route.length).toBeGreaterThan(usual.route.length * 1.3)
+    expect(long.start).toEqual(short.start)
+    expect(long.rivers).toEqual(short.rivers)
+  })
+
+  // Legs of the usual length do not fit into this landscape.
+  it.each([
+    [4, 25],
+    [4, 50],
+    [12, 10],
+  ])('finds a winding route for the default seed, %i rounds of %i', (rounds, distance) => {
+    const { route } = createWorld('first-light', 'alpine', rounds, distance)
+    expect(route.length).toBeGreaterThan(rounds * distance * 0.8)
   })
 })

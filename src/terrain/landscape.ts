@@ -7,6 +7,8 @@ export interface LandscapeRequest {
   biome: BiomeId
   /** The route has a stop at the end of every round but the last. */
   rounds: number
+  /** Distance to walk in each round, in world units. */
+  distance: number
 }
 
 /** A world together with everything needed to draw it. */
@@ -15,7 +17,8 @@ export interface Landscape {
   surface: Surface
 }
 
-export function createLandscape({ seed, biome, rounds }: LandscapeRequest): Landscape {
-  const world = createWorld(seed, biome, rounds)
+export function createLandscape(request: LandscapeRequest): Landscape {
+  const { seed, biome, rounds, distance } = request
+  const world = createWorld(seed, biome, rounds, distance)
   return { world, surface: createSurface(world) }
 }

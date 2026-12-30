@@ -145,6 +145,12 @@ export const fords = ({ points, bridges }: Track, { gap }: Rivers) =>
       sampleHeight(gap, x, z) < -0.1 && !bridges.some(({ from, to }) => i >= from && i <= to),
   )
 
+/** Distance walked in every round. */
+export function roundLengths({ marks }: Track, waypoints: Waypoint[]) {
+  const ends = marks.filter((_, w) => waypoints[w].kind !== 'passing')
+  return ends.slice(1).map((mark, i) => (mark - ends[i]) * STEP)
+}
+
 /** Cheapest walk through all waypoints on the search grid. */
 function findWay(heights: Float32Array, rivers: Rivers, waypoints: Waypoint[]) {
   const ground = atNodes(heights)
