@@ -57,15 +57,38 @@ export function createSurface(world: World): Surface {
     ...light,
     route,
     steepness,
-    landIndex: gridTriangles((i) => cell(Math.max, i) > bed),
+    landIndex: gridTriangles(
+      (i) => cell(Math.max, i) > bed,
+      (i) => followsCrest(heights, i),
+    ),
     waterIndex: gridTriangles((i) => cell(Math.min, i) <= WATER_LEVEL),
     props: placeProps(world, light),
     minimap: paintMinimap(world),
   }
 }
 
-/** Triangles for the grid cells that pass `keep` and lie inside the mist. */
-function gridTriangles(keep: (i: number) => boolean) {
+/**
+ * Whether the ground bends less along the diagonal from vertex `i` than along
+ * the other one of its cell. Split across a sharp ridge, every cell would cut a
+ * notch into it, and the ridge would look like a saw. The heights of the corners
+ * alone do not tell, as a ridge may also descend along its crest.
+ */
+function followsCrest(heights: Float32Array, i: number) {
+  const bend = (vertex: number, step: number) =>
+    Math.abs(heights[vertex - step] - 2 * heights[vertex] + heights[vertex + step])
+  const along = bend(i, GRID + 1) + bend(i + GRID + 1, GRID + 1)
+  const across = bend(i + 1, GRID - 1) + bend(i + GRID, GRID - 1)
+  return along < across
+}
+
+/**
+ * Triangles for the grid cells that pass `keep` and lie inside the mist. Cells
+ * that pass `turn` are split along the diagonal from their first vertex.
+ */
+function gridTriangles(
+  keep: (i: number) => boolean,
+  turn: (i: number) => boolean = () => false,
+) {
   const indices = new Uint32Array((GRID - 1) * (GRID - 1) * 6)
   const limit = (HALF + CELL) ** 2
   let count = 0
@@ -75,12 +98,9 @@ function gridTriangles(keep: (i: number) => boolean) {
       const x = gridToWorld(ix)
       const i = iz * GRID + ix
       if (x * x + z * z > limit || !keep(i)) continue
-      indices[count++] = i
-      indices[count++] = i + GRID
-      indices[count++] = i + 1
-      indices[count++] = i + 1
-      indices[count++] = i + GRID
-      indices[count++] = i + GRID + 1
+      const [a, b, c, d] = [i, i + 1, i + GRID, i + GRID + 1]
+      indices.set(turn(i) ? [a, c, d, a, d, b] : [a, c, b, b, c, d], count)
+      count += 6
     }
   }
   return indices.slice(0, count)
