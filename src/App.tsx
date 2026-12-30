@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef } from 'react'
+import { Credits } from '@/components/Credits'
 import { Notices } from '@/components/Notices'
 import { PresenceCard } from '@/components/PresenceCard'
 import { SceneBoundary } from '@/components/SceneBoundary'
@@ -49,7 +50,18 @@ function Journey({ landscape }: { landscape: Landscape }) {
       <Toolbar />
       <Session landscape={landscape} />
       <SetupPanel peak={world.peak} />
+      <CornerCredits />
     </>
+  )
+}
+
+/** The credits in the corner the timer leaves free. The open panel covers it. */
+function CornerCredits() {
+  const phone = useIsPhone()
+  const panelOpen = useView((state) => state.panelOpen)
+  if (phone || panelOpen) return null
+  return (
+    <Credits className="absolute right-5 bottom-5 rounded-md bg-card/70 px-2 py-1 max-md:max-w-44 max-md:justify-end" />
   )
 }
 

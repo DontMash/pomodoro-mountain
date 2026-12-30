@@ -1,4 +1,4 @@
-import { LinkIcon, ShuffleIcon } from 'lucide-react'
+import { ShuffleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -24,7 +23,6 @@ import { Switch } from '@/components/ui/switch'
 import { LIMITS, MAX_SEED_LENGTH, normalizeSeed } from '@/config/config'
 import { useIsPhone } from '@/hooks/use-is-phone'
 import { notificationsSupported, playChime, requestNotifications } from '@/lib/alerts'
-import { copyLink } from '@/lib/share'
 import { useConfig } from '@/store/config'
 import { useLandscape } from '@/store/landscape'
 import { useLibrary } from '@/store/library'
@@ -32,6 +30,7 @@ import { useTimer } from '@/store/timer'
 import { useView } from '@/store/view'
 import { randomSeed } from '@/terrain/names'
 import { BiomePicker } from './BiomePicker'
+import { Credits } from './Credits'
 import { NumberStepper } from './NumberStepper'
 import { SavedSetups } from './SavedSetups'
 
@@ -64,16 +63,9 @@ export function SetupPanel({ peak }: { peak: string }) {
             <FieldLegend>Saved setups</FieldLegend>
             <SavedSetups suggestedName={peak} />
           </FieldSet>
+          {/* On a phone the timer card leaves no room for them in the scene. */}
+          {phone && <Credits />}
         </div>
-        <SheetFooter className="border-t px-5 py-3">
-          <Button
-            size="lg"
-            onClick={() => void copyLink(useConfig.getState().config)}
-          >
-            <LinkIcon />
-            Copy link to this setup
-          </Button>
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   )
