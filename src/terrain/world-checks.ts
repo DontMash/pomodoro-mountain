@@ -18,6 +18,7 @@ import {
   gridToWorld,
   sampleHeight,
 } from './heightfield'
+import { roundDistance } from './pace'
 import { ROUTE_SAMPLES, pointOnRoute, routeProgress } from './route'
 import { createWorld, type World } from './world'
 
@@ -63,16 +64,23 @@ function hiddenFraction({ heights, route, cameraRail }: World) {
 export function checkWorlds(biome: BiomeId, seeds = 8) {
   const worlds: World[] = []
   const roundsOf = (i: number) => [4, 1, 12, 4, 2, 7, 4, 3][i % 8]
+  const focusOf = (i: number) => [50, 90, 25, 15, 25, 50, 5, 35][i % 8]
 
-  it.each(Array.from({ length: seeds }, (_, i) => [`${biome}-${i}`, roundsOf(i)] as const))(
-    '%s in %i rounds',
-    (seed, rounds) => {
-      const world = createWorld(seed, biome, rounds)
+  const setups = Array.from(
+    { length: seeds },
+    (_, i) => [`${biome}-${i}`, roundsOf(i), focusOf(i)] as const,
+  )
+  it.each(setups)(
+    '%s in %i rounds of %i minutes',
+    (seed, rounds, focus) => {
+      const distance = roundDistance(focus, rounds)
+      const world = createWorld(seed, biome, rounds, distance)
       worlds.push(world)
       const water = mainWater(world)
       checkLand(world, water)
       checkRivers(world)
       checkRoute(world, water)
+      checkLength(world, distance * rounds)
       checkStops(world, rounds)
       checkOverview(world)
     },
@@ -145,7 +153,8 @@ function checkRoute(world: World, water: number[]) {
   if (world.start.kind === 'hill') {
     expect(start.y).toBeGreaterThan(highest.y * 0.2)
     expect(start.y).toBeLessThan(highest.y * 0.9)
-    expect(at(0.1).y).toBeLessThan(start.y)
+    // The first steps lead downhill, however long the route is.
+    expect(at(10 / route.length).y).toBeLessThan(start.y)
   } else {
     let toWater = Infinity
     for (const i of water) {
@@ -192,6 +201,12 @@ function checkRoute(world: World, water: number[]) {
       expect(Math.hypot(middle.x - points[0], middle.z - points[2])).toBeGreaterThan(5)
     }
   }
+}
+
+/** The route is about as long as wanted. Not every landscape has room for more. */
+function checkLength({ route }: World, wanted: number) {
+  expect(route.length).toBeGreaterThan(wanted * 0.6)
+  expect(route.length).toBeLessThan(wanted * 1.6)
 }
 
 function checkStops({ heights, biome, route, stops }: World, rounds: number) {

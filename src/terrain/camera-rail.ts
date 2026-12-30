@@ -231,7 +231,7 @@ export function fitRoute(
     depth += z
     count++
   }
-  for (let i = 0; i <= last; i += 24) include(points[i], points[i + 1], points[i + 2])
+  for (let i = 0; i <= last; i += 12) include(points[i], points[i + 1], points[i + 2])
   include(points[last], points[last + 1] + FLAG_HEIGHT, points[last + 2])
 
   const x = (right - left) / 2

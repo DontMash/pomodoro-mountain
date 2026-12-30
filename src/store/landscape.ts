@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { BiomeId } from '@/terrain/biomes'
 import type { Landscape, LandscapeRequest } from '@/terrain/landscape'
+import { roundDistance } from '@/terrain/pace'
 import { useConfig } from './config'
 
 interface LandscapeStore {
@@ -10,7 +11,7 @@ interface LandscapeStore {
   pending: BiomeId | null
 }
 
-/** The generated landscape. It follows the seed and biome of the setup. */
+/** The generated landscape. It follows the setup. */
 export const useLandscape = create<LandscapeStore>()(() => ({
   landscape: null,
   pending: useConfig.getState().config.biome,
@@ -32,17 +33,17 @@ let workerFailed = false
 const sameTerrain = (a: LandscapeRequest | null, b: LandscapeRequest | null) =>
   a?.seed === b?.seed && a?.biome === b?.biome
 const same = (a: LandscapeRequest | null, b: LandscapeRequest | null) =>
-  sameTerrain(a, b) && a?.rounds === b?.rounds
+  sameTerrain(a, b) && a?.rounds === b?.rounds && a?.distance === b?.distance
 
 function request(): LandscapeRequest {
-  const { seed, biome, rounds } = useConfig.getState().config
-  return { seed, biome, rounds }
+  const { seed, biome, rounds, focus } = useConfig.getState().config
+  return { seed, biome, rounds, distance: roundDistance(focus, rounds) }
 }
 
 /** Starts work on what the setup asks for, one landscape at a time. */
 function refresh() {
   const wanted = request()
-  // Another number of rounds only changes the route, so the terrain can stay.
+  // The rounds and the focus time only change the route, so the terrain can stay.
   const leaving = !sameTerrain(wanted, shown)
   if (leaving && !useLandscape.getState().pending) leavingSince = performance.now()
   useLandscape.setState({ pending: leaving ? wanted.biome : null })

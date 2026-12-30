@@ -46,8 +46,13 @@ pnpm build    # static site in dist/, works from any path
 - **Journey.** `itinerary.ts` chooses the places to visit, preferring level
   ground, other hills, some way down, and a leg across a river. `route.ts` finds
   the way between them, with straight bridges that keep away from the source.
-  The number of rounds is part of the plan, so changing it draws a new route on
-  the same terrain.
+  The number of rounds and the focus time are part of the plan, so changing them
+  draws a new route on the same terrain. The marker is on it at once, and the
+  camera catches up.
+- **Distance.** `pace.ts` turns the focus time into the distance between stops,
+  about two world units per minute. It aims for 60 to 300 units in total, since
+  few landscapes have room for more. Where a length does not fit, the planner
+  tries shorter routes, then longer ones.
 - **Stops.** `stops.ts` places one landmark at the end of every round but the
   last and levels the ground between it and the trail. Neighbouring stops
   always differ in kind.

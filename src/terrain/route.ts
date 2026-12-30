@@ -138,12 +138,24 @@ export function clearance({ points }: Track) {
   return Math.sqrt(nearest)
 }
 
-/** Whether the way steps into a river, or onto its bank, without a bridge. */
+/**
+ * Whether the way steps into a river, or onto its bank, without a bridge. Shaping
+ * the way may leave neighbouring points on opposite banks, so this also looks
+ * halfway between them.
+ */
 export const fords = ({ points, bridges }: Track, { gap }: Rivers) =>
-  points.some(
-    ([x, z], i) =>
-      sampleHeight(gap, x, z) < -0.1 && !bridges.some(({ from, to }) => i >= from && i <= to),
-  )
+  points.some(([x, z], i) => {
+    if (bridges.some(({ from, to }) => i >= from && i <= to)) return false
+    const [nextX, nextZ] = points[i + 1] ?? points[i]
+    const halfway = sampleHeight(gap, (x + nextX) / 2, (z + nextZ) / 2)
+    return Math.min(sampleHeight(gap, x, z), halfway) < 0.1
+  })
+
+/** Distance walked in every round. */
+export function roundLengths({ marks }: Track, waypoints: Waypoint[]) {
+  const ends = marks.filter((_, w) => waypoints[w].kind !== 'passing')
+  return ends.slice(1).map((mark, i) => (mark - ends[i]) * STEP)
+}
 
 /** Cheapest walk through all waypoints on the search grid. */
 function findWay(heights: Float32Array, rivers: Rivers, waypoints: Waypoint[]) {
@@ -430,7 +442,10 @@ export function cutBench(
   }
 }
 
-/** Lifts the route, in gentle ramps, where the finished ground reaches above it. */
+/**
+ * Lifts the route, in gentle ramps, where the finished ground reaches above it.
+ * The summit stays its highest point.
+ */
 export function liftRoute(heights: Float32Array, { points, bridges }: Route) {
   const missing = Array.from({ length: ROUTE_SAMPLES }, (_, s) => {
     const progress = s / (ROUTE_SAMPLES - 1)
@@ -438,12 +453,14 @@ export function liftRoute(heights: Float32Array, { points, bridges }: Route) {
     const [x, y, z] = points.subarray(s * 3, s * 3 + 3)
     return Math.max(0, sampleHeight(heights, x, z) - y)
   })
+  const summit = points[points.length - 2]
   for (let s = 0; s < ROUTE_SAMPLES; s++) {
     let lift = 0
     for (let k = -LIFT_RAMP; k <= LIFT_RAMP; k++) {
       lift = Math.max(lift, (missing[s + k] ?? 0) * smoothstep(LIFT_RAMP, 0, Math.abs(k)))
     }
-    points[s * 3 + 1] += lift
+    const y = points[s * 3 + 1]
+    points[s * 3 + 1] = Math.max(y, Math.min(y + lift, summit))
   }
 }
 
