@@ -1,3 +1,5 @@
+<img src=".github/icon.svg" alt="" width="96" height="96">
+
 # Pomodoro Mountain
 
 A Pomodoro timer set in a generated 3D landscape. A trail is drawn from the
@@ -5,6 +7,8 @@ shore or another hill to the single highest summit, spread over all focus
 rounds. It leads up and down on the way and crosses rivers on bridges. Every
 short break is spent at a landmark beside the trail, and the long break at the
 summit.
+
+![The timer beside a snow-capped island mountain. A red trail crosses a bridge, passes three landmarks and leads on to the flag on the summit.](.github/preview.png)
 
 ```sh
 pnpm install
