@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { LEAVE_MS, useLandscape } from '@/store/landscape'
+import { useLibrary } from '@/store/library'
 import { useTimer } from '@/store/timer'
 import { roundsDone } from '@/store/timer-machine'
 import { useView } from '@/store/view'
@@ -52,7 +53,7 @@ const up = new THREE.Vector3()
 /**
  * Drives everything that moves. The camera looks at the current position on
  * the route, or at the whole route in the overview. The cursor only shifts
- * where it looks from.
+ * where it looks from, unless that is turned off.
  */
 export function Rig({ world, shared }: Props) {
   const advance = useThree((state) => state.advance)
@@ -87,7 +88,7 @@ export function Rig({ world, shared }: Props) {
     const onPointerMove = (event: PointerEvent) => {
       cursor.current.x = (event.clientX / innerWidth) * 2 - 1
       cursor.current.y = 1 - (event.clientY / innerHeight) * 2
-      wake()
+      if (useLibrary.getState().followPointer) wake()
     }
     const recentre = () => {
       cursor.current = { x: 0, y: 0 }
@@ -153,13 +154,14 @@ export function Rig({ world, shared }: Props) {
     const { timer, celebrating } = useTimer.getState()
     const position = routeProgress(world.route, roundsDone(timer, Date.now()))
     const { overview, covered } = useView.getState()
+    const follow = useLibrary.getState().followPointer && !still
     const leaving = useLandscape.getState().pending !== null
 
     rig.progress = ease(rig.progress, position, 2.6, 1e-5)
     rig.rest = ease(rig.rest, timer.phase === 'shortBreak' ? 1 : 0, 2.4, 1e-3)
     rig.overview = ease(rig.overview, overview ? 1 : 0, 3.4, 1e-3)
-    rig.panX = ease(rig.panX, still ? 0 : cursor.current.x, 3, 1e-3)
-    rig.panY = ease(rig.panY, still ? 0 : cursor.current.y, 3, 1e-3)
+    rig.panX = ease(rig.panX, follow ? cursor.current.x : 0, 3, 1e-3)
+    rig.panY = ease(rig.panY, follow ? cursor.current.y : 0, 3, 1e-3)
     rig.coveredX = ease(rig.coveredX, covered.right - covered.left, 5, 0.3)
     rig.coveredY = ease(rig.coveredY, covered.bottom, 5, 0.3)
 

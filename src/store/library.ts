@@ -12,23 +12,27 @@ interface LibraryStore {
   setups: SavedSetup[]
   sound: boolean
   notifications: boolean
+  /** Lets the pointer shift the camera a little. */
+  followPointer: boolean
   /** Saves under a name, replacing a setup that already has it. */
   save: (name: string, config: Config) => void
   remove: (id: string) => void
   restore: (setup: SavedSetup, index: number) => void
   setSound: (sound: boolean) => void
   setNotifications: (notifications: boolean) => void
+  toggleFollowPointer: () => void
 }
 
 const STORAGE_KEY = 'pomodoro-mountain/library'
 
-/** Saved setups and alert preferences. These stay in this browser. */
+/** Saved setups and personal preferences. These stay in this browser. */
 export const useLibrary = create<LibraryStore>()(
   persist(
     (set) => ({
       setups: [],
       sound: true,
       notifications: false,
+      followPointer: true,
       save: (name, config) =>
         set(({ setups }) => {
           const existing = setups.find((s) => s.name === name)
@@ -41,6 +45,8 @@ export const useLibrary = create<LibraryStore>()(
         set(({ setups }) => ({ setups: setups.toSpliced(index, 0, setup) })),
       setSound: (sound) => set({ sound }),
       setNotifications: (notifications) => set({ notifications }),
+      toggleFollowPointer: () =>
+        set(({ followPointer }) => ({ followPointer: !followPointer })),
     }),
     {
       name: STORAGE_KEY,

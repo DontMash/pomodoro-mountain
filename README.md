@@ -56,4 +56,5 @@ pnpm build    # static site in dist/, works from any path
   `src/scene/stop-models.ts`.
 
 Space starts and pauses the timer. Scrolling zooms. Clicking the map shows the
-whole route.
+whole route. The view shifts with the pointer. The first button at the top right
+turns that off, for this browser only and not in shared links.
