@@ -1,0 +1,88 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource/barlow/latin-400.css';
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow/latin-ext-400.css';
+@import '@fontsource/barlow/latin-ext-500.css';
+@import '@fontsource/barlow/latin-ext-600.css';
+@import '@fontsource/barlow-condensed/latin-500.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--panel-foreground);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--panel-foreground);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--panel-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--subtle);
+  --color-secondary-foreground: var(--panel-foreground);
+  --color-muted: var(--subtle);
+  --color-muted-foreground: var(--panel-muted);
+  --color-accent: var(--subtle);
+  --color-accent-foreground: var(--panel-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+/*
+ * The active biome overrides these through inline properties on <html>
+ * (see use-biome-theme.ts). These defaults only cover the first paint.
+ */
+:root {
+  --radius: 0.375rem;
+  --background: #dfe7e5;
+  --panel: #fbfcfb;
+  --panel-foreground: #172321;
+  --panel-muted: #566562;
+  --subtle: #e9efed;
+  --border: #cfd9d6;
+  --primary: #e0301b;
+  --primary-foreground: #ffffff;
+  --destructive: #b3261e;
+  /* Aliases that generated shadcn components read directly. */
+  --foreground: var(--panel-foreground);
+  --secondary: var(--subtle);
+  --popover: var(--panel);
+  --popover-foreground: var(--panel-foreground);
+  --input: color-mix(in oklab, var(--border), var(--panel-foreground) 18%);
+  --ring: var(--panel-foreground);
+}
+
+.dark {
+  --destructive: #ff8f85;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  ::selection {
+    @apply bg-primary text-primary-foreground;
+  }
+}
