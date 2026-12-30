@@ -19,7 +19,7 @@ export function Notices({ world }: { world?: World }) {
     <div
       role="status"
       className={cn(
-        'pointer-events-none absolute inset-x-3 top-16 flex justify-center lg:top-5',
+        'pointer-events-none absolute inset-x-3 top-16 flex justify-center xl:top-5',
         panelOpen && 'sm:pr-96',
       )}
     >
