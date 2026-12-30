@@ -54,7 +54,8 @@ pnpm build    # static site in dist/, works from any path
 - **Timer.** Time comes from timestamps and a worker provides the ticks, so
   background tabs stay on time. A session survives a reload of its tab. The back
   button restarts the phase, then goes back one phase per click. Resetting the
-  trip can be undone.
+  trip can be undone. Loading a saved setup during a phase resets the trip too,
+  after a confirmation.
 - **New biome.** Add an entry to `src/terrain/biomes.ts`, including its four
   landmarks. New kinds of landmark also need a model in
   `src/scene/stop-models.ts`.

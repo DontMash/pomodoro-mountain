@@ -44,7 +44,8 @@ export function useTimerEngine(world: World) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== 'Space' || event.repeat) return
       const target = event.target as HTMLElement
-      if (target.closest('button, input, a, [role="slider"], [role="switch"]')) return
+      const controls = 'button, input, a, [role="slider"], [role="switch"], [role="alertdialog"]'
+      if (target.closest(controls)) return
       event.preventDefault()
       useTimer.getState().toggle()
     }
