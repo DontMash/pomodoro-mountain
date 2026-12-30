@@ -129,7 +129,7 @@ export function createCameraRail(
 const viewCost = (blocked: number) => (blocked > 0.02 ? 1.5 : 0) + Math.min(blocked, 12) * 4
 
 /** How high the camera has to rise to see over whatever is in the way. */
-function clearPitches(heights: Float32Array, route: Route, azimuths: Float32Array) {
+export function clearPitches(heights: Float32Array, route: Route, azimuths: Float32Array) {
   const target = { x: 0, y: 0, z: 0 }
   const needed = azimuths.map((azimuth, k) => {
     pointOnRoute(route, k / (KEYS - 1), target)

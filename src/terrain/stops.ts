@@ -21,14 +21,18 @@ export interface Stop {
   turn: number
 }
 
-/** A place for a stop, on the same level as the route beside it. */
+/** A place for a stop beside the route. */
 export interface Site extends Spot {
   /** Index of the waypoint it belongs to. */
   waypoint: number
-  level: number
   turn: number
   /** The point on the route beside it. */
   beside: Spot
+}
+
+/** A site with the height that it shares with the route beside it. */
+export interface LevelSite extends Site {
+  level: number
 }
 
 /** Radius of the ground a stop occupies, in world units. */
@@ -73,13 +77,35 @@ export function findSites(around: Surroundings, track: Track, waypoints: Waypoin
   return sites
 }
 
+/** Lowest and highest ground at a stop and at the route beside it. */
+function extent(heights: Float32Array, stop: Spot, beside: Spot) {
+  let high = -Infinity
+  let low = Infinity
+  for (const [{ x, z }, radius] of [[stop, STOP_RADIUS * 0.9], [beside, 0.7]] as const) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2
+      const h = sampleHeight(heights, x + Math.cos(a) * radius, z + Math.sin(a) * radius)
+      high = Math.max(high, h)
+      low = Math.min(low, h)
+    }
+  }
+  return { low, high }
+}
+
+/** Fits the sites to the ground, halfway up, where levelling takes as much as it adds. */
+export const fitSites = (heights: Float32Array, sites: Site[]): LevelSite[] =>
+  sites.map((site) => {
+    const { low, high } = extent(heights, site, site.beside)
+    return { ...site, level: Math.max(0.4, (high + low) / 2) }
+  })
+
 function findSpot(
   { heights, shore, rivers, routeField }: Surroundings,
   here: Spot,
   camera: number,
   others: Site[],
 ) {
-  let best = { x: here.x, z: here.z, level: 0, turn: 0 }
+  let best = { x: here.x, z: here.z, turn: 0 }
   let lowest = Infinity
   for (const distance of DISTANCES) {
     for (let d = 0; d < DIRECTIONS; d++) {
@@ -87,20 +113,7 @@ function findSpot(
       const x = here.x + Math.cos(angle) * distance
       const z = here.z + Math.sin(angle) * distance
       const index = gridIndex(x, z)
-
-      let high = -Infinity
-      let low = Infinity
-      const include = (cx: number, cz: number, radius: number) => {
-        for (let k = 0; k < 8; k++) {
-          const a = (k / 8) * Math.PI * 2
-          const h = sampleHeight(heights, cx + Math.cos(a) * radius, cz + Math.sin(a) * radius)
-          high = Math.max(high, h)
-          low = Math.min(low, h)
-        }
-      }
-      include(x, z, STOP_RADIUS * 0.9)
-      include(here.x, here.z, 0.7)
-
+      const { low, high } = extent(heights, { x, z }, here)
       const crowded = others.some((o) => Math.hypot(o.x - x, o.z - z) < STOP_RADIUS * 3)
       const cost =
         (high - low) * 1.6 +
@@ -117,8 +130,7 @@ function findSpot(
         lowest = cost
         // Models face +z. Turn that side towards the camera, slightly angled.
         const turn = Math.PI / 2 - camera + (d % 2 ? 0.4 : -0.4)
-        // Halfway up, levelling takes as much from the slope as it adds.
-        best = { x, z, level: Math.max(0.4, (high + low) / 2), turn }
+        best = { x, z, turn }
       }
     }
   }
@@ -133,7 +145,7 @@ export function levelSites(
   heights: Float32Array,
   { gap }: Rivers,
   routeField: RouteField,
-  sites: Site[],
+  sites: LevelSite[],
 ) {
   for (const site of sites) {
     const { level, beside } = site
@@ -172,7 +184,7 @@ function distanceToSite({ x, z, beside }: Site, px: number, pz: number) {
 export function placeStops(
   seed: string,
   kinds: readonly StopKind[],
-  sites: Site[],
+  sites: LevelSite[],
   rounds: number[],
 ): Stop[] {
   const dealt = dealKinds(createRng(seed, 'stops'), kinds, sites.length)
